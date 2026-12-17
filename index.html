@@ -1,0 +1,1966 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1">
+<title>STARFORGE: Wasteland Infinity</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ padding:10px;
+ background:#0b1118;
+ color:#e3edf5;
+ font-family:Arial,sans-serif;
+}
+#game{
+ max-width:1000px;
+ margin:auto;
+}
+h1{
+ margin:8px 0;
+ letter-spacing:4px;
+ color:#c7dce9;
+ font-size:25px;
+}
+.subtitle{
+ color:#8da8bc;
+ font-size:12px;
+ margin-bottom:10px;
+}
+canvas{
+ display:block;
+ width:100%;
+ background:#273d4d;
+ border:1px solid #61798a;
+ border-radius:8px;
+ touch-action:none;
+}
+button,select,input{
+ font-family:inherit;
+}
+button{
+ background:linear-gradient(#344b5e,#192b39);
+ color:white;
+ border:1px solid #597386;
+ border-radius:7px;
+ padding:12px 7px;
+ font-size:12px;
+ touch-action:none;
+ cursor:pointer;
+}
+button:active,button.active{
+ background:#27684d;
+ border-color:#6bffad;
+}
+.grid{
+ display:grid;
+ grid-template-columns:repeat(4,1fr);
+ gap:5px;
+ margin:7px 0;
+}
+.controls{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:5px;
+ padding:8px 0;
+}
+.pad{
+ display:grid;
+ grid-template-columns:repeat(3,43px);
+ gap:4px;
+}
+.fire{
+ border-radius:50%;
+ width:65px;
+ height:65px;
+ background:linear-gradient(#ae4a43,#632521);
+ border:2px solid #df8176;
+ font-weight:bold;
+}
+#hud{
+ background:#16232f;
+ border:1px solid #40586b;
+ border-radius:6px;
+ padding:9px;
+ font-size:12px;
+ line-height:1.7;
+}
+#notice{
+ font-size:12px;
+ color:#e5c880;
+ min-height:16px;
+ padding:5px;
+}
+#panel{
+ background:#172633;
+ border:1px solid #536b7d;
+ padding:12px;
+ border-radius:8px;
+ margin-top:8px;
+}
+#panel button{
+ margin:3px;
+}
+#panel input{
+ width:100%;
+}
+.bar{
+ height:6px;
+ background:#39434c;
+ border-radius:4px;
+ overflow:hidden;
+ margin:3px 0;
+}
+.bar div{
+ height:100%;
+ transition:width .2s;
+}
+footer{
+ text-align:center;
+ color:#8a9da9;
+ font-size:11px;
+ padding:16px;
+}
+</style>
+</head>
+
+<body>
+<div id="game">
+
+<h1>STARFORGE</h1>
+<div class="subtitle">
+WASTELAND INFINITY — LIVING PERSPECTIVE
+</div>
+
+<div id="hud"></div>
+
+<canvas id="screen"
+width="720" height="470"></canvas>
+
+<div id="notice">
+Welcome to the frontier.
+</div>
+
+<div class="grid" id="automation"></div>
+
+<div class="controls">
+
+<div class="pad">
+<span></span>
+<button data-hold="up">▲</button>
+<span></span>
+<button data-hold="left">◀</button>
+<button data-hold="down">▼</button>
+<button data-hold="right">▶</button>
+</div>
+
+<div>
+<button data-hold="ccw">↶</button>
+<button data-hold="cw">↷</button>
+<br>
+<button id="reload">Reload</button>
+<button id="jump">Jump</button>
+</div>
+
+<button class="fire"
+data-hold="fire">FIRE</button>
+
+</div>
+
+<div class="grid" id="menus"></div>
+
+<div id="panel" hidden></div>
+
+<footer>
+Created by Joel Daniel Valdez<br>
+Powered by ChatGPT GPT-6.2
+</footer>
+
+</div>
+
+<script>
+"use strict";
+
+/* ===================================
+   STARFORGE — GAME CONFIGURATION
+=================================== */
+
+const canvas=document.getElementById("screen");
+const ctx=canvas.getContext("2d");
+const $=id=>document.getElementById(id);
+
+const W=720,H=470;
+const TAU=Math.PI*2;
+
+const CONFIG={
+ cameraTilt:55,
+ cameraRotation:5,
+ perspective:1500,
+ monsterScale:1.5,
+ turnSpeed:Math.PI/3,
+ dayLength:900,
+ crashInterval:120,
+ aerialInterval:180,
+ recoveryDelay:5,
+ chunkSize:160,
+ zombiePopulation:600
+};
+
+const planets=[
+ ["Ashfall Prime","#69725a","#82949e"],
+ ["Neon Vesper","#49365f","#8758a4"],
+ ["Cryon IX","#b3ceda","#c5e2ed"],
+ ["Verdant Echo","#315d38","#668d55"],
+ ["Iron Helios","#66594e","#928779"],
+ ["Obsidian Reach","#39313a","#685363"],
+ ["Solaris Dune","#b39a63","#cfaf80"],
+ ["Aquarian Nexus","#397e83","#67b3bd"],
+ ["Atlas Terminus","#777780","#a1a1ac"],
+ ["Eternium Rift","#624c80","#af85d2"],
+ ["Aurelia Prime","#71965d","#b3c8b5"]
+];
+
+const weapons=[
+ ["Standard Handgun",25,12,.38],
+ ["Military Rifle",40,30,.16],
+ ["Combat Shotgun",85,8,.75],
+ ["Pulse Rifle",65,40,.20],
+ ["Gauss Rifle",110,12,.65],
+ ["Alien Disruptor",100,20,.35],
+ ["Void Cannon",180,10,.85]
+];
+
+const styles=[
+ "Countryside",
+ "Country Western",
+ "Futuristic",
+ "Classic 80s",
+ "Violent Wasteland",
+ "Mesmerizing Alien",
+ "Blood Riddled Combat",
+ "Quaint Cottage",
+ "Business Class",
+ "Blandwear"
+];
+
+const slots=[
+ "Head","Face","Eyes","Neck",
+ "Torso","Back","Shoulders",
+ "Upper Arms","Forearms","Hands",
+ "Waist","Pelvis","Thighs",
+ "Knees","Shins","Feet"
+];
+
+let player={
+ x:0,y:0,a:0,
+ camera:5*Math.PI/180,
+ planet:0,
+ hp:100,
+ shield:100,
+ ammo:12,
+ reserve:120,
+ weapon:0,
+ xp:0,
+ level:1,
+ kills:0,
+ loot:0,
+ crystals:0,
+ scrap:0,
+ armor:0,
+ time:0,
+ paint:"#65baff",
+ home:"Futuristic",
+ inventory:[],
+ trophies:[],
+ equipment:{}
+};
+
+const auto={
+ loot:false,
+ collect:false,
+ explore:false,
+ combat:false
+};
+
+let held={};
+let chunks=new Map();
+let removed=new Set();
+let objects=[];
+let actors=[];
+let bullets=[];
+let aircraft=[];
+let particles=[];
+let wrecks=[];
+let goal=null;
+
+let cooldown=0;
+let jumpHeight=0;
+let lastAction=0;
+let spawnTimer=0;
+let goalTimer=0;
+let flightTimer=5;
+let crashTimer=25;
+let weatherTimer=240;
+let weather="Clear";
+let fullMap=false;
+let underground=false;
+
+function notify(message){
+ $("notice").textContent=message;
+}
+
+/* ===================================
+   PROCEDURAL WORLD GENERATION
+=================================== */
+
+function randomSeed(x,y,k){
+ let n=Math.sin(
+ x*127.1+y*311.7+k*74.7+
+ player.planet*19.1
+ )*43758.5453;
+ return n-Math.floor(n);
+}
+
+function getChunk(i,j){
+ const key=i+","+j;
+ if(chunks.has(key))return chunks.get(key);
+
+ const list=[];
+ const size=CONFIG.chunkSize;
+
+ function add(type,x,y,w,d,h,col){
+ list.push({
+ type,
+ x:i*size+x,
+ y:j*size+y,
+ w,d,h,col,
+ id:key+":"+list.length
+ });
+ }
+
+ for(let k=0;k<4;k++){
+ let x=k%2?112:40;
+ let y=k<2?40:112;
+
+ add(
+ "building",x,y,32,32,
+ 22+randomSeed(i,j,k)*55,
+ planets[player.planet][2]
+ );
+
+ add("crate",x,y+25,6,5,4,"#b89452");
+ add("tree",x+24,y-17,5,5,16,"#42683b");
+ }
+
+ for(let k=0;k<3;k++){
+ add("car",
+ k%2?10:150,
+ 45+k*35,
+ 8,17,6,
+ ["#8c4c42","#526b80","#90918a"][k]
+ );
+ }
+
+ for(let k=0;k<6;k++){
+ add("gem",
+ 15+randomSeed(i,j,k+20)*130,
+ 15+randomSeed(i,j,k+30)*130,
+ 3,3,3,"#f4d66f"
+ );
+ }
+
+ if(randomSeed(i,j,80)>.65){
+ add("ruin",78,82,18,10,9,"#696c70");
+ }
+
+ chunks.set(key,list);
+ return list;
+}
+
+function nearbyObjects(){
+ const result=[];
+ const i=Math.floor(player.x/160);
+ const j=Math.floor(player.y/160);
+
+ for(let x=-1;x<=1;x++){
+ for(let y=-1;y<=1;y++){
+ result.push(...getChunk(i+x,j+y));
+ }
+ }
+
+ return result.filter(o=>!removed.has(o.id));
+}
+
+function solid(o){
+ return [
+ "building","car","tree","ruin","wreck"
+ ].includes(o.type);
+}
+
+function blocked(x,y,r=3){
+ return objects.some(o=>
+ solid(o)&&
+ Math.abs(x-o.x)<o.w/2+r&&
+ Math.abs(y-o.y)<o.d/2+r
+ );
+}
+
+function visible(x,y,X,Y){
+ const n=Math.max(1,
+ Math.ceil(Math.hypot(X-x,Y-y)/2));
+
+ for(let i=1;i<=n;i++){
+ if(blocked(
+ x+(X-x)*i/n,
+ y+(Y-y)*i/n,0
+ ))return false;
+ }
+
+ return true;
+}
+
+/* ===================================
+   LIVING CHARACTERS AND FACTIONS
+=================================== */
+
+function hostile(a){
+ return a.kind==="zombie"||
+ a.kind==="giant"||
+ a.kind==="mutant";
+}
+
+function addActor(kind,x,y){
+ const giant=kind==="giant";
+ const mutant=kind==="mutant";
+
+ const r=giant?9:mutant?5:3;
+
+ if(blocked(x,y,r))return;
+
+ if(Math.hypot(
+ x-player.x,y-player.y
+ )<15)return;
+
+ actors.push({
+ kind,x,y,r,
+ h:giant?29:mutant?18:11,
+ hp:giant?900:mutant?220:90,
+ a:0,
+ cd:Math.random()*2,
+ col:kind==="ally"?"#53e58c":
+ kind==="neutral"?"#bf86ff":"#ff4545",
+ emotion:0
+ });
+}
+
+function populate(){
+ const count=Math.min(
+ 100,CONFIG.zombiePopulation/6
+ );
+
+ for(let i=0;i<count;i++){
+ let a=Math.random()*TAU;
+ let d=25+Math.random()*170;
+
+ let kind=i<count*.65?"zombie":
+ i<count*.72?"mutant":
+ i<count*.77?"giant":
+ i<count*.90?"ally":"neutral";
+
+ if(player.planet===10)
+ kind=i%3?"ally":"neutral";
+
+ addActor(kind,
+ player.x+Math.cos(a)*d,
+ player.y+Math.sin(a)*d);
+ }
+}
+
+function turnToward(a,dt){
+ const delta=Math.atan2(
+ Math.sin(a-player.a),
+ Math.cos(a-player.a)
+ );
+
+ const max=CONFIG.turnSpeed*dt;
+
+ player.a+=Math.max(
+ -max,Math.min(max,delta)
+ );
+}
+
+function move(a,speed,dt){
+ const dx=Math.sin(a)*speed*dt;
+ const dy=-Math.cos(a)*speed*dt;
+
+ function free(x,y){
+ return !blocked(x,y)&&
+ !actors.some(q=>
+ Math.hypot(q.x-x,q.y-y)<q.r+3
+ );
+ }
+
+ const steps=Math.max(1,
+ Math.ceil(Math.hypot(dx,dy)));
+
+ for(let i=0;i<steps;i++){
+ if(free(player.x+dx/steps,player.y))
+ player.x+=dx/steps;
+
+ if(free(player.x,player.y+dy/steps))
+ player.y+=dy/steps;
+ }
+}
+
+function steer(x,y,dt){
+ const a=Math.atan2(
+ x-player.x,player.y-y
+ );
+
+ for(const offset of [
+ 0,.4,-.4,.8,-.8,1.4,-1.4,2,-2,Math.PI
+ ]){
+ const b=a+offset;
+ const X=player.x+Math.sin(b)*12;
+ const Y=player.y-Math.cos(b)*12;
+
+ if(!blocked(X,Y,4)&&
+ !actors.some(q=>
+ Math.hypot(q.x-X,q.y-Y)<q.r+4
+ )){
+ turnToward(b,dt);
+ move(b,27,dt);
+ return;
+ }
+ }
+}
+
+/* ===================================
+   WEAPONS AND PROJECTILE PHYSICS
+=================================== */
+
+function reload(){
+ const capacity=weapons[player.weapon][2];
+
+ const n=Math.max(0,Math.min(
+ capacity-player.ammo,
+ player.reserve
+ ));
+
+ player.ammo+=n;
+ player.reserve-=n;
+}
+
+function shoot(x,y,a,damage,owned){
+ bullets.push({
+ x:x+Math.sin(a)*5,
+ y:y-Math.cos(a)*5,
+ vx:Math.sin(a)*180,
+ vy:-Math.cos(a)*180,
+ life:.65,
+ damage,
+ owned
+ });
+}
+
+function fire(){
+ if(cooldown>0)return;
+
+ if(player.ammo<=0){
+ reload();
+ return;
+ }
+
+ const gun=weapons[player.weapon];
+
+ player.ammo--;
+ cooldown=gun[3];
+
+ shoot(
+ player.x,player.y,
+ player.a,gun[1],true
+ );
+
+ lastAction=player.time;
+}
+
+function reward(){
+ const rarity=[
+ "Common","Uncommon","Rare",
+ "Epic","Legendary","Exotic",
+ "Alien Relic","Transdimensional"
+ ];
+
+ const r=Math.random()*100;
+
+ const index=r<45?0:r<70?1:r<85?2:
+ r<93?3:r<97?4:r<99?5:r<99.9?6:7;
+
+ const item={
+ name:rarity[index]+" Equipment",
+ rarity:rarity[index],
+ id:Date.now()+Math.random()
+ };
+
+ player.inventory.push(item);
+ notify("Recovered: "+item.name);
+}
+
+function collect(o){
+ if(removed.has(o.id))return;
+
+ removed.add(o.id);
+
+ if(o.type==="crate"){
+ player.loot++;
+ player.scrap+=5;
+ player.reserve+=15;
+ player.xp+=20;
+
+ if(player.loot%5===0){
+ reward();
+
+ if(player.weapon<weapons.length-1){
+ player.weapon++;
+ player.ammo=weapons[player.weapon][2];
+ }
+ }
+
+ notify("Salvage recovered");
+ }else{
+ player.crystals++;
+ player.xp+=8;
+ notify("Alien crystal recovered");
+ }
+}
+
+/* ===================================
+   TROPHIES AND LEVEL PROGRESSION
+=================================== */
+
+function trophy(name){
+ if(!player.trophies.includes(name)){
+ player.trophies.push(name);
+ notify("TROPHY UNLOCKED: "+name);
+ }
+}
+
+function progression(){
+ const next=Math.floor(
+ 5000*Math.pow(player.level,1.35)
+ );
+
+ if(player.xp>=next){
+ player.level++;
+ player.reserve+=100;
+ player.armor++;
+ reward();
+ trophy("Level "+player.level);
+ }
+
+ if(player.kills>=1)
+ trophy("First Victory");
+
+ if(player.kills>=100)
+ trophy("Wasteland Defender");
+
+ if(player.loot>=25)
+ trophy("Salvage Hunter");
+
+ if(player.crystals>=10)
+ trophy("Alien Archaeologist");
+}
+
+/* ===================================
+   AIRCRAFT AND CRASH EVENTS
+=================================== */
+
+function airBattle(){
+ for(let i=0;i<4;i++){
+ aircraft.push({
+ x:player.x-100+i*35,
+ y:player.y-70,
+ z:65+i*4,
+ vx:20-i*10,
+ vy:8,
+ life:15,
+ fall:i===1,
+ team:i%2
+ });
+ }
+
+ notify("Aerial engagement detected");
+}
+
+function crashEvent(){
+ aircraft.push({
+ x:player.x-70,
+ y:player.y-60,
+ z:60,
+ vx:10,vy:8,
+ life:10,
+ fall:true,
+ team:0
+ });
+}
+
+function impact(a){
+ const list=getChunk(
+ Math.floor(a.x/160),
+ Math.floor(a.y/160)
+ );
+
+ const id="wreck"+player.time;
+
+ const wreck={
+ type:"wreck",
+ x:a.x,y:a.y,
+ w:25,d:12,h:6,
+ col:"#514d4c",
+ id,
+ expires:player.time+120
+ };
+
+ list.push(wreck);
+ wrecks.push(wreck);
+
+ for(let i=0;i<25;i++){
+ list.push({
+ type:"crate",
+ x:a.x+Math.cos(i*2.4)*(12+i*.7),
+ y:a.y+Math.sin(i*2.4)*(12+i*.7),
+ w:5,d:5,h:4,
+ col:"#c2a366",
+ id:id+":"+i
+ });
+ }
+
+ trophy("Crash Site Discovery");
+ notify("Aircraft down — salvage available");
+}
+
+/* ===================================
+   MAIN GAME SIMULATION
+=================================== */
+
+function resetWorld(){
+ chunks.clear();
+ removed.clear();
+ actors=[];
+ aircraft=[];
+ bullets=[];
+ particles=[];
+ wrecks=[];
+ objects=nearbyObjects();
+ populate();
+ goal=null;
+}
+
+function update(dt){
+
+ player.time+=dt;
+ cooldown-=dt;
+ jumpHeight=Math.max(0,jumpHeight-dt*2);
+
+ objects=nearbyObjects();
+
+ if(held.ccw)player.camera-=dt;
+ if(held.cw)player.camera+=dt;
+
+ const dx=Number(!!held.right)-
+ Number(!!held.left);
+
+ const dy=Number(!!held.down)-
+ Number(!!held.up);
+
+ if(dx||dy){
+ const a=Math.atan2(dx,-dy)+player.camera;
+ turnToward(a,dt);
+ move(a,30,dt);
+ lastAction=player.time;
+ }
+
+ const enemies=actors.filter(hostile)
+ .sort((a,b)=>
+ Math.hypot(a.x-player.x,a.y-player.y)-
+ Math.hypot(b.x-player.x,b.y-player.y)
+ );
+
+ const target=auto.combat&&enemies.find(a=>
+ Math.hypot(a.x-player.x,a.y-player.y)<100&&
+ visible(player.x,player.y,a.x,a.y)
+ );
+
+ if(target){
+ const a=Math.atan2(
+ target.x-player.x,
+ player.y-target.y
+ );
+
+ turnToward(a,dt);
+
+ const d=Math.hypot(
+ target.x-player.x,
+ target.y-player.y
+ );
+
+ if(d<22&&!dx&&!dy)
+ move(a+Math.PI,18,dt);
+
+ if(Math.abs(Math.sin(a-player.a))<.08&&
+ Math.cos(a-player.a)>0)
+ fire();
+
+ }else if(auto.explore&&!dx&&!dy){
+
+ goalTimer-=dt;
+
+ if(!goal||goalTimer<0||
+ Math.hypot(
+ goal.x-player.x,goal.y-player.y
+ )<8){
+
+ goal=objects.filter(o=>
+ o.type==="crate"&&
+ Math.hypot(
+ o.x-player.x,o.y-player.y
+ )<90
+ ).sort((a,b)=>
+ Math.hypot(a.x-player.x,a.y-player.y)-
+ Math.hypot(b.x-player.x,b.y-player.y)
+ )[0]||{
+ x:player.x+Math.sin(player.time)*100,
+ y:player.y+Math.cos(player.time)*100
+ };
+
+ goalTimer=6;
+ }
+
+ steer(goal.x,goal.y,dt);
+ }
+
+ if(held.fire)fire();
+
+ for(const o of objects){
+ if(Math.hypot(
+ o.x-player.x,o.y-player.y
+ )<10&&(
+ o.type==="crate"&&auto.loot||
+ o.type==="gem"&&auto.collect
+ )){
+ collect(o);
+ }
+ }
+
+ for(const a of actors){
+
+ a.cd-=dt;
+ a.emotion=Math.max(0,a.emotion-dt);
+
+ const enemy=hostile(a);
+
+ const t=enemy?player:
+ enemies.find(e=>
+ Math.hypot(e.x-a.x,e.y-a.y)<85&&
+ visible(a.x,a.y,e.x,e.y)
+ );
+
+ if(!t)continue;
+
+ const d=Math.hypot(t.x-a.x,t.y-a.y);
+
+ a.a=Math.atan2(t.x-a.x,a.y-t.y);
+
+ if(enemy&&d<140&&d>a.r+4){
+
+ const speed=a.kind==="giant"?4:8;
+
+ for(const off of [0,.8,-.8,1.6,-1.6]){
+ const x=a.x+Math.sin(a.a+off)*speed*dt;
+ const y=a.y-Math.cos(a.a+off)*speed*dt;
+
+ if(!blocked(x,y,a.r)){
+ a.x=x;
+ a.y=y;
+ break;
+ }
+ }
+ }
+
+ if(enemy&&d<a.r+5&&a.cd<0){
+
+ if(player.shield>0)
+ player.shield=Math.max(0,player.shield-5);
+ else
+ player.hp-=5/(1+player.armor*.2);
+
+ a.cd=1;
+ lastAction=player.time;
+ }
+
+ if(!enemy&&a.cd<0){
+ shoot(a.x,a.y,a.a,35,false);
+ a.cd=1.2;
+ }
+ }
+
+ for(const b of bullets){
+
+ const x=b.x,y=b.y;
+
+ b.x+=b.vx*dt;
+ b.y+=b.vy*dt;
+ b.life-=dt;
+
+ if(!visible(x,y,b.x,b.y)){
+ b.life=0;
+ continue;
+ }
+
+ for(const a of actors){
+
+ if(a.hp<=0||!hostile(a))continue;
+
+ if(Math.hypot(
+ a.x-b.x,a.y-b.y
+ )<a.r+3){
+
+ a.hp-=b.damage;
+ b.life=0;
+
+ if(a.hp<=0&&b.owned){
+
+ player.kills++;
+ player.xp+=a.kind==="giant"?250:35;
+
+ if(a.kind==="giant"){
+ reward();
+ trophy("Titan Slayer");
+
+ for(const friend of actors){
+ if(!hostile(friend)&&
+ Math.hypot(friend.x-a.x,friend.y-a.y)<60)
+ friend.emotion=21;
+ }
+ }
+
+ if(player.kills%15===0)
+ reward();
+ }
+
+ break;
+ }
+ }
+ }
+
+ bullets=bullets.filter(b=>b.life>0);
+
+ actors=actors.filter(a=>
+ a.hp>0&&
+ Math.hypot(a.x-player.x,a.y-player.y)<260
+ );
+
+ spawnTimer+=dt;
+
+ if(spawnTimer>2){
+ spawnTimer=0;
+
+ if(actors.length<75){
+
+ const a=Math.random()*TAU;
+
+ addActor(
+ player.planet===10?"ally":
+ Math.random()<.1?"giant":"zombie",
+ player.x+Math.sin(a)*100,
+ player.y+Math.cos(a)*100
+ );
+ }
+ }
+
+ if(player.time-lastAction>5){
+ player.hp=Math.min(100,player.hp+dt*2);
+ player.shield=Math.min(100,player.shield+dt*4);
+
+ if(player.ammo===0)reload();
+ }
+
+ if(player.hp<=0){
+ player.hp=100;
+ player.shield=100;
+ player.x=0;
+ player.y=0;
+ notify("Recovered at safe coordinates");
+ }
+
+ flightTimer-=dt;
+ crashTimer-=dt;
+
+ if(flightTimer<0){
+ flightTimer=CONFIG.aerialInterval;
+ airBattle();
+ }
+
+ if(crashTimer<0){
+ crashTimer=CONFIG.crashInterval;
+ crashEvent();
+ }
+
+ for(const a of aircraft){
+
+ a.x+=a.vx*dt;
+ a.y+=a.vy*dt;
+ a.life-=dt;
+
+ if(a.fall){
+
+ a.z=Math.max(0,a.z-dt*10);
+
+ particles.push({
+ x:a.x,y:a.y,z:a.z,
+ life:1.8
+ });
+
+ if(a.z===0){
+ a.life=0;
+ impact(a);
+ }
+ }
+ }
+
+ aircraft=aircraft.filter(a=>a.life>0);
+
+ for(const w of wrecks){
+
+ if(player.time>w.expires){
+ removed.add(w.id);
+ continue;
+ }
+
+ if(Math.random()<dt*8)
+ particles.push({
+ x:w.x,y:w.y,z:8,
+ life:2
+ });
+ }
+
+ particles=particles.filter(p=>{
+ p.life-=dt;
+ p.z+=dt*5;
+ return p.life>0;
+ });
+
+ weatherTimer-=dt;
+
+ if(weatherTimer<0){
+
+ weatherTimer=240+Math.random()*180;
+
+ const options=[
+ "Clear","Rain","Fog","Dust Storm"
+ ];
+
+ weather=options[
+ Math.floor(Math.random()*options.length)
+ ];
+
+ notify("Weather changing: "+weather);
+ }
+
+ progression();
+}
+
+/* ===================================
+   PERSPECTIVE RENDERING ENGINE
+=================================== */
+
+function project(x,y,z=0){
+
+ const dx=x-player.x;
+ const dy=y-player.y;
+
+ const u=dx*Math.cos(player.camera)+
+ dy*Math.sin(player.camera);
+
+ const v=-dx*Math.sin(player.camera)+
+ dy*Math.cos(player.camera);
+
+ const tilt=CONFIG.cameraTilt*Math.PI/180;
+ const dist=CONFIG.perspective;
+
+ const k=dist/Math.max(
+ 250,
+ dist-v*Math.sin(tilt)*2.4-
+ z*Math.cos(tilt)*2.4
+ );
+
+ return [
+ 360+u*2.4*k,
+ 295+(v*Math.cos(tilt)-
+ z*Math.sin(tilt))*2.4*k,
+ v
+ ];
+}
+
+function polygon(points,color){
+ ctx.beginPath();
+
+ points.forEach((p,i)=>{
+ if(i)ctx.lineTo(p[0],p[1]);
+ else ctx.moveTo(p[0],p[1]);
+ });
+
+ ctx.closePath();
+ ctx.fillStyle=color;
+ ctx.fill();
+}
+
+function groundRect(x,y,w,d,col){
+ polygon([
+ project(x,y),
+ project(x+w,y),
+ project(x+w,y+d),
+ project(x,y+d)
+ ],col);
+}
+
+function drawBox(o){
+
+ const corners=[
+ [-1,-1],[1,-1],[1,1],[-1,1]
+ ].map(([x,y])=>[
+ o.x+x*o.w/2,
+ o.y+y*o.d/2
+ ]);
+
+ const bottom=corners.map(p=>project(...p));
+ const top=corners.map(p=>project(...p,o.h));
+
+ for(const i of [0,3,1,2]){
+
+ const j=(i+1)%4;
+
+ polygon([
+ bottom[i],bottom[j],top[j],top[i]
+ ],o.col);
+
+ polygon([
+ bottom[i],bottom[j],top[j],top[i]
+ ],i%2?"#00000055":"#00000022");
+ }
+
+ polygon(top,o.col);
+ polygon(top,"#ffffff22");
+
+ if(o.type==="building"){
+
+ for(let h=8;h<o.h-3;h+=9){
+
+ for(let x=-o.w/2+5;x<o.w/2-2;x+=7){
+
+ const a=project(
+ o.x+x,o.y+o.d/2,h
+ );
+
+ const b=project(
+ o.x+x+3,o.y+o.d/2,h+4
+ );
+
+ ctx.fillStyle="#c9e5ef88";
+ ctx.fillRect(
+ Math.min(a[0],b[0]),
+ Math.min(a[1],b[1]),
+ Math.max(2,Math.abs(b[0]-a[0])),
+ Math.max(3,Math.abs(b[1]-a[1]))
+ );
+ }
+ }
+ }
+}
+
+function drawPerson(a,isPlayer){
+
+ const height=a.h+
+ (isPlayer?jumpHeight*10:0);
+
+ const p=project(a.x,a.y,height);
+ const foot=project(a.x,a.y,0);
+
+ const glow=ctx.createRadialGradient(
+ foot[0],foot[1],0,
+ foot[0],foot[1],a.r*5
+ );
+
+ glow.addColorStop(0,a.col+"99");
+ glow.addColorStop(1,a.col+"00");
+
+ ctx.fillStyle=glow;
+ ctx.beginPath();
+ ctx.arc(foot[0],foot[1],a.r*5,0,TAU);
+ ctx.fill();
+
+ drawBox({
+ x:a.x,y:a.y,
+ w:a.r*1.5,d:a.r,
+ h:height*.75,
+ col:a.col
+ });
+
+ ctx.fillStyle=a.col;
+ ctx.beginPath();
+ ctx.arc(p[0],p[1],a.r*1.3,0,TAU);
+ ctx.fill();
+
+ if(a.kind==="giant"){
+ ctx.beginPath();
+ ctx.arc(p[0]-12,p[1]+4,8,0,TAU);
+ ctx.arc(p[0]+12,p[1]+4,8,0,TAU);
+ ctx.fill();
+ }
+
+ if(isPlayer||!hostile(a)){
+
+ const q=project(
+ a.x+Math.sin(a.a)*9,
+ a.y-Math.cos(a.a)*9,
+ height*.55
+ );
+
+ const b=project(a.x,a.y,height*.55);
+
+ ctx.strokeStyle="#202b35";
+ ctx.lineWidth=5;
+ ctx.beginPath();
+ ctx.moveTo(b[0],b[1]);
+ ctx.lineTo(q[0],q[1]);
+ ctx.stroke();
+
+ if(!isPlayer&&
+ Math.sin(player.time*.4+a.x)>.7){
+
+ ctx.font="12px Arial";
+ ctx.fillStyle="#ffffff99";
+
+ ctx.fillText(
+ a.emotion>0?"😊 Thank you!":
+ a.kind==="ally"?"💭 Hold the line!":
+ "💭 Searching...",
+ p[0]-20,p[1]-15
+ );
+ }
+ }
+}
+
+/* ===================================
+   LIVE WORLD DISPLAY
+=================================== */
+
+function render(){
+
+ const hour=(8+
+ player.time/CONFIG.dayLength*24
+ )%24;
+
+ const daylight=Math.max(
+ 0,Math.sin((hour-6)*Math.PI/12)
+ );
+
+ const sky=ctx.createLinearGradient(0,0,0,H);
+
+ sky.addColorStop(0,
+ daylight>.2?"#7297b2":"#111a35");
+
+ sky.addColorStop(1,"#b1b5ac");
+
+ ctx.fillStyle=sky;
+ ctx.fillRect(0,0,W,H);
+
+ const celestial=hour/24*TAU-player.camera;
+
+ ctx.fillStyle=daylight>0?
+ "#ffe6ac":"#e0e6f3";
+
+ ctx.beginPath();
+ ctx.arc(
+ 360+Math.sin(celestial)*290,
+ 35+(1-daylight)*35,
+ 18,0,TAU
+ );
+ ctx.fill();
+
+ const i=Math.floor(player.x/160);
+ const j=Math.floor(player.y/160);
+
+ for(let a=-1;a<=1;a++){
+ for(let b=-1;b<=1;b++){
+
+ const x=(i+a)*160;
+ const y=(j+b)*160;
+
+ groundRect(
+ x,y,160,160,
+ underground?"#41464b":planets[player.planet][1]
+ );
+
+ groundRect(x,y,20,160,"#343d43");
+ groundRect(x,y,160,20,"#343d43");
+
+ for(let k=0;k<160;k+=20){
+ groundRect(x+9,y+k,1,10,"#dfc57e");
+ groundRect(x+k,y+9,10,1,"#dfc57e");
+ }
+ }
+ }
+
+ const draw=[
+ ...objects.filter(o=>
+ !removed.has(o.id)&&
+ Math.hypot(
+ o.x-player.x,o.y-player.y
+ )<220
+ ),
+ ...actors,
+ {
+ x:player.x,y:player.y,
+ a:player.a,
+ h:11,r:3.5,
+ col:player.paint,
+ player:true
+ }
+ ];
+
+ draw.sort((a,b)=>
+ project(a.x,a.y)[2]-
+ project(b.x,b.y)[2]
+ );
+
+ for(const o of draw){
+
+ const p=project(o.x,o.y);
+
+ if(p[0]<-150||p[0]>870||
+ p[1]<-150||p[1]>650)continue;
+
+ if(o.kind||o.player)
+ drawPerson(o,o.player);
+ else
+ drawBox(o);
+ }
+
+ for(const a of aircraft){
+
+ const p=project(a.x,a.y,a.z);
+
+ polygon([
+ [p[0],p[1]-13],
+ [p[0]-18,p[1]+8],
+ [p[0],p[1]+3],
+ [p[0]+18,p[1]+8]
+ ],a.team?"#b75d57":"#c5d0d6");
+ }
+
+ for(const b of bullets){
+
+ const p=project(b.x,b.y,5);
+
+ const q=project(
+ b.x-b.vx*.035,
+ b.y-b.vy*.035,5
+ );
+
+ ctx.strokeStyle="#ffe7a0";
+ ctx.lineWidth=2;
+ ctx.beginPath();
+ ctx.moveTo(p[0],p[1]);
+ ctx.lineTo(q[0],q[1]);
+ ctx.stroke();
+ }
+
+ for(const a of particles){
+
+ const p=project(a.x,a.y,a.z);
+
+ const r=5+(2-a.life)*5;
+
+ const smoke=ctx.createRadialGradient(
+ p[0],p[1],0,p[0],p[1],r
+ );
+
+ smoke.addColorStop(0,"#85898b66");
+ smoke.addColorStop(1,"#85898b00");
+
+ ctx.fillStyle=smoke;
+ ctx.beginPath();
+ ctx.arc(p[0],p[1],r,0,TAU);
+ ctx.fill();
+ }
+
+ ctx.fillStyle=
+ "rgba(10,20,48,"+
+ (1-daylight)*.42+")";
+
+ ctx.fillRect(0,0,W,H);
+
+ if(weather==="Rain"){
+
+ ctx.strokeStyle="#c3dfff55";
+ ctx.lineWidth=1;
+
+ for(let k=0;k<65;k++){
+
+ const x=(k*137+player.time*70)%W;
+ const y=(k*73+player.time*280)%H;
+
+ ctx.beginPath();
+ ctx.moveTo(x,y);
+ ctx.lineTo(x-6,y+17);
+ ctx.stroke();
+ }
+ }
+
+ if(weather==="Fog"||
+ weather==="Dust Storm"){
+
+ ctx.fillStyle=weather==="Fog"?
+ "#c4d0d044":"#b8986444";
+
+ ctx.fillRect(0,0,W,H);
+ }
+
+ drawMap();
+
+ $("hud").innerHTML=
+ "<b>"+planets[player.planet][0]+"</b>"+
+ " | Level "+player.level+
+ " | XP "+player.xp+
+ "<br>Health "+Math.ceil(player.hp)+"%"+
+ " · Shield "+Math.ceil(player.shield)+"%"+
+ '<div class="bar"><div style="background:#e15b59;width:'+
+ Math.max(0,player.hp)+'%"></div></div>'+
+ '<div class="bar"><div style="background:#5bafff;width:'+
+ player.shield+'%"></div></div>'+
+ weapons[player.weapon][0]+
+ " · "+player.ammo+"/"+player.reserve+
+ " | "+weather;
+}
+
+/* ===================================
+   MINIMAP
+=================================== */
+
+function drawMap(){
+
+ const m=fullMap?280:95;
+ const X=W-m-10;
+
+ ctx.fillStyle="#101e24e8";
+ ctx.fillRect(X,10,m,m);
+
+ ctx.strokeStyle="#708e9f";
+ ctx.strokeRect(X,10,m,m);
+
+ for(const o of objects){
+
+ if(!solid(o))continue;
+
+ const x=X+m/2+
+ (o.x-player.x)*m/300;
+
+ const y=10+m/2+
+ (o.y-player.y)*m/300;
+
+ if(x>X&&x<X+m&&y>10&&y<10+m){
+
+ ctx.fillStyle="#78868c";
+
+ ctx.fillRect(
+ x,y,
+ Math.max(2,o.w*m/300),
+ Math.max(2,o.d*m/300)
+ );
+ }
+ }
+
+ for(const a of actors){
+
+ const x=X+m/2+
+ (a.x-player.x)*m/300;
+
+ const y=10+m/2+
+ (a.y-player.y)*m/300;
+
+ if(x>X&&x<X+m&&y>10&&y<10+m){
+
+ ctx.fillStyle=a.col;
+ ctx.fillRect(x,y,3,3);
+ }
+ }
+
+ ctx.fillStyle=player.paint;
+ ctx.fillRect(X+m/2,10+m/2,5,5);
+
+ ctx.fillStyle="white";
+ ctx.font="10px Arial";
+ ctx.fillText("N",X+m/2,20);
+}
+
+/* ===================================
+   AUTOMATION CONTROLS
+=================================== */
+
+for(const key of Object.keys(auto)){
+
+ const button=document.createElement("button");
+
+ const labels={
+ loot:"📦 Auto Loot",
+ collect:"✨ Auto Collect",
+ explore:"🧭 Auto Explore",
+ combat:"⚔ Auto Combat"
+ };
+
+ button.textContent=labels[key];
+
+ button.onclick=()=>{
+ auto[key]=!auto[key];
+ button.classList.toggle("active",auto[key]);
+ };
+
+ $("automation").appendChild(button);
+}
+
+/* ===================================
+   GAME MENUS
+=================================== */
+
+function menu(name){
+
+ const panel=$("panel");
+
+ panel.hidden=false;
+
+ panel.innerHTML=
+ "<b>"+name+"</b><hr>";
+
+ function button(label,fn){
+
+ const b=document.createElement("button");
+ b.textContent=label;
+ b.onclick=fn;
+ panel.appendChild(b);
+ }
+
+ function text(value){
+
+ const p=document.createElement("p");
+ p.textContent=value;
+ panel.appendChild(p);
+ }
+
+ button("Close",()=>panel.hidden=true);
+
+ if(name==="Map"){
+
+ fullMap=!fullMap;
+
+ text(
+ "Coordinates: "+
+ Math.round(player.x)+", "+
+ Math.round(player.y)
+ );
+
+ button("Toggle map size",()=>{
+ fullMap=!fullMap;
+ });
+ }
+
+ if(name==="Inventory"){
+
+ text("Salvage: "+player.loot);
+ text("Scrap: "+player.scrap);
+ text("Alien crystals: "+player.crystals);
+ text("Reserve ammunition: "+player.reserve);
+
+ button("Search nearby",()=>{
+
+ const o=objects.find(o=>
+ ["crate","gem"].includes(o.type)&&
+ Math.hypot(
+ o.x-player.x,o.y-player.y
+ )<18
+ );
+
+ if(o)collect(o);
+ else notify("No nearby salvage");
+
+ menu(name);
+ });
+
+ for(const item of player.inventory)
+ text(item.name);
+ }
+
+ if(name==="Character"){
+
+ text("Armor upgrades: "+player.armor);
+
+ button("Upgrade armor — 10 scrap",()=>{
+
+ if(player.scrap>=10){
+ player.scrap-=10;
+ player.armor++;
+ menu(name);
+ }
+ });
+
+ for(const color of [
+ "#65baff","#eeeeee",
+ "#f0a94c","#a58aff","#59d88d"
+ ]){
+
+ button(color,()=>player.paint=color);
+ }
+
+ for(const slot of slots){
+
+ button(
+ slot+": "+(player.equipment[slot]||"Standard"),
+ ()=>{
+
+ if(player.scrap>=5){
+
+ player.scrap-=5;
+ player.equipment[slot]="Reinforced";
+ player.armor++;
+ menu(name);
+ }
+ }
+ );
+ }
+ }
+
+ if(name==="Planets"){
+
+ planets.forEach((p,i)=>{
+
+ button(p[0],()=>{
+
+ player.planet=i;
+ player.x=0;
+ player.y=0;
+ underground=false;
+
+ resetWorld();
+
+ notify("Arrived at "+p[0]);
+ panel.hidden=true;
+ });
+ });
+ }
+
+ if(name==="Safe House"){
+
+ text("Current style: "+player.home);
+
+ button("Rest and recover",()=>{
+ player.hp=100;
+ player.shield=100;
+ reload();
+ });
+
+ for(const style of styles){
+
+ button(style,()=>{
+
+ player.home=style;
+ menu(name);
+ });
+ }
+ }
+
+ if(name==="Trophies"){
+
+ text("Victories: "+player.kills);
+ text("Trophies: "+player.trophies.length);
+
+ for(const t of player.trophies)
+ text("🏆 "+t);
+ }
+
+ if(name==="Save / Load"){
+
+ button("Save game",()=>{
+
+ try{
+ localStorage.setItem(
+ "STARFORGE_SAVE",
+ JSON.stringify(player)
+ );
+
+ notify("Game saved on this device");
+ }catch(e){
+ notify("Browser storage unavailable");
+ }
+ });
+
+ button("Load game",()=>{
+
+ try{
+
+ const save=localStorage.getItem(
+ "STARFORGE_SAVE"
+ );
+
+ if(save){
+ player=JSON.parse(save);
+ resetWorld();
+ notify("Game restored");
+ }else{
+ notify("No saved game found");
+ }
+
+ }catch(e){
+ notify("Unable to restore save");
+ }
+ });
+
+ button("Export save code",()=>{
+
+ const area=document.createElement("textarea");
+
+ area.value=JSON.stringify(player);
+ area.style.width="100%";
+ area.rows=5;
+
+ panel.appendChild(area);
+ area.select();
+ });
+
+ button("Import save code",()=>{
+
+ const area=document.createElement("textarea");
+
+ area.placeholder="Paste your save code";
+ area.style.width="100%";
+
+ panel.appendChild(area);
+
+ button("Restore",()=>{
+
+ try{
+
+ const data=JSON.parse(area.value);
+
+ if(!Number.isFinite(data.x)||
+ !Number.isFinite(data.y)||
+ !planets[data.planet]||
+ !weapons[data.weapon])
+ throw Error("Invalid save");
+
+ player={...player,...data};
+
+ resetWorld();
+ notify("Portable save restored");
+
+ }catch(e){
+ notify("Invalid save code");
+ }
+ });
+ });
+ }
+
+ if(name==="Settings"){
+
+ button("Trigger aerial battle",airBattle);
+ button("Trigger aircraft crash",crashEvent);
+
+ button("Spawn zombie horde",()=>{
+
+ for(let i=0;i<30;i++){
+
+ addActor(
+ "zombie",
+ player.x+Math.cos(i)*45,
+ player.y+Math.sin(i)*45
+ );
+ }
+ });
+
+ button("Spawn giant monster",()=>{
+
+ addActor(
+ "giant",
+ player.x+45,
+ player.y-45
+ );
+ });
+
+ button("Underground visual mode",()=>{
+ underground=!underground;
+ });
+
+ function slider(label,min,max,value,fn){
+
+ text(label);
+
+ const input=document.createElement("input");
+
+ input.type="range";
+ input.min=min;
+ input.max=max;
+ input.value=value;
+
+ input.oninput=()=>fn(Number(input.value));
+
+ panel.appendChild(input);
+ }
+
+ slider(
+ "Camera inclination",
+ 0,80,CONFIG.cameraTilt,
+ v=>CONFIG.cameraTilt=v
+ );
+
+ slider(
+ "Perspective distance",
+ 600,1500,CONFIG.perspective,
+ v=>CONFIG.perspective=v
+ );
+
+ slider(
+ "Camera rotation",
+ 0,360,player.camera*180/Math.PI,
+ v=>player.camera=v*Math.PI/180
+ );
+ }
+}
+
+const menuNames=[
+ "Map","Inventory","Character","Planets",
+ "Safe House","Trophies","Save / Load","Settings"
+];
+
+for(const name of menuNames){
+
+ const b=document.createElement("button");
+
+ b.textContent=name;
+ b.onclick=()=>menu(name);
+
+ $("menus").appendChild(b);
+}
+
+/* ===================================
+   TOUCH AND KEYBOARD INPUT
+=================================== */
+
+document.querySelectorAll("[data-hold]")
+.forEach(button=>{
+
+ const key=button.dataset.hold;
+
+ button.onpointerdown=e=>{
+
+ e.preventDefault();
+ held[key]=true;
+ button.setPointerCapture(e.pointerId);
+ };
+
+ const release=()=>held[key]=false;
+
+ button.onpointerup=release;
+ button.onpointercancel=release;
+ button.onlostpointercapture=release;
+});
+
+$("reload").onclick=reload;
+$("jump").onclick=()=>jumpHeight=1;
+
+let drag=null;
+
+canvas.onpointerdown=e=>{
+
+ drag=e.clientX;
+ canvas.setPointerCapture(e.pointerId);
+};
+
+canvas.onpointermove=e=>{
+
+ if(drag!==null){
+
+ player.camera+=(e.clientX-drag)*.008;
+ drag=e.clientX;
+ }
+};
+
+canvas.onpointerup=
+canvas.onpointercancel=()=>drag=null;
+
+const keys={
+ w:"up",a:"left",
+ s:"down",d:"right",
+ q:"ccw",e:"cw",
+ " ":"fire",
+ ArrowUp:"up",
+ ArrowDown:"down",
+ ArrowLeft:"left",
+ ArrowRight:"right"
+};
+
+window.addEventListener("keydown",e=>{
+
+ if(["INPUT","TEXTAREA"].includes(
+ document.activeElement.tagName
+ ))return;
+
+ if(keys[e.key]){
+
+ held[keys[e.key]]=true;
+ e.preventDefault();
+ }
+});
+
+window.addEventListener("keyup",e=>{
+
+ if(keys[e.key])
+ held[keys[e.key]]=false;
+});
+
+window.addEventListener("blur",()=>{
+ held={};
+});
+
+/* ===================================
+   ENGINE INITIALIZATION
+=================================== */
+
+resetWorld();
+
+let previous=performance.now();
+
+function frame(now){
+
+ const dt=Math.min(
+ .05,(now-previous)/1000
+ );
+
+ previous=now;
+
+ update(dt);
+ render();
+
+ requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+
+notify("STARFORGE engine running");
+
+</script>
+</body>
+</html>
